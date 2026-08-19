@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LicenseGuard — check your dependency licenses for commercial-use risk</title>
+  <meta name="description" content="Paste your package.json or requirements.txt and instantly see every dependency's license with commercial-use risk flags. GPL/AGPL landmines highlighted. No npm install, no CLI, no account — everything runs in your browser." />
+  <meta name="color-scheme" content="dark light" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <header class="site">
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">L/G</div>
+        <div>
+          <h1>LicenseGuard</h1>
+        </div>
+      </div>
+      <p class="tagline">
+        Paste your <code>package.json</code> or <code>requirements.txt</code> and instantly see every
+        dependency's license with commercial-use risk flags. GPL / AGPL landmines get flagged loudly.
+        No <code>npm install</code>, no CLI, no account — everything runs in your browser and nothing
+        is uploaded.
+      </p>
+      <nav class="header-links" aria-label="Page sections">
+        <a href="#tool">Scan</a>
+        <a href="#how">How it works</a>
+        <a href="#tiers">Risk tiers</a>
+        <a href="https://github.com/Dukotah/licenseguard">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="tool">
+    <section class="card" aria-labelledby="s1">
+      <div class="step-label"><span class="step-num">1</span> Paste your manifest</div>
+      <h2 id="s1">What are you shipping?</h2>
+      <p class="hint">
+        Drop in a <code>package.json</code>, a <code>package-lock.json</code> (best — it carries the
+        real licenses), or a pip <code>requirements.txt</code>. Format is auto-detected.
+      </p>
+
+      <div class="examples-row">
+        <span class="examples-label">Try an example:</span>
+        <div id="examples" class="chips"></div>
+      </div>
+
+      <label for="input" class="sr-only">Manifest contents</label>
+      <textarea
+        id="input"
+        class="input"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+        placeholder='{&#10;  "dependencies": {&#10;    "react": "^18.2.0",&#10;    "some-gpl-lib": "^1.0.0"&#10;  }&#10;}'
+      ></textarea>
+
+      <div class="controls">
+        <label for="format" class="ctrl">
+          <span>Format</span>
+          <select id="format">
+            <option value="auto">Auto-detect</option>
+            <option value="package-json">package.json</option>
+            <option value="package-lock">package-lock.json</option>
+            <option value="requirements">requirements.txt</option>
+          </select>
+        </label>
+        <button type="button" id="clear" class="btn ghost">Clear</button>
+      </div>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="s2">
+      <div class="step-label"><span class="step-num">2</span> Read the risk report</div>
+      <h2 id="s2">License risk report</h2>
+
+      <div id="verdict" class="verdict" hidden>
+        <div class="verdict-head" id="verdict-head"></div>
+        <div class="verdict-counts" id="verdict-counts"></div>
+      </div>
+
+      <div id="export-bar" class="export-bar" hidden>
+        <button type="button" id="export-csv" class="btn">Download CSV</button>
+        <button type="button" id="export-json" class="btn">Download JSON</button>
+        <button type="button" id="export-md" class="btn">Download Markdown</button>
+        <button type="button" id="copy-md" class="btn ghost">Copy Markdown</button>
+      </div>
+
+      <p id="empty" class="empty"></p>
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+
+  <section class="wrap section" id="how" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <ol class="steps">
+      <li><strong>Parse.</strong> Your manifest is read entirely in the browser. Package names,
+        versions, and any inline license fields are extracted — nothing is sent to a server.</li>
+      <li><strong>Resolve.</strong> For a <code>package-lock.json</code> we use the license baked into
+        the lockfile. For pip packages we look them up against a bundled offline cache of PyPI license
+        metadata for the most common libraries.</li>
+      <li><strong>Classify.</strong> Each license is matched against a database seeded from the
+        <a href="https://spdx.org/licenses/">SPDX License List</a> and sorted into a risk tier. SPDX
+        expressions like <code>MIT OR GPL-2.0</code> pick the safest option; <code>MIT AND
+        GPL-3.0</code> takes the riskiest.</li>
+      <li><strong>Report.</strong> You get a plain-English verdict plus a per-package breakdown you can
+        export as CSV, JSON, or Markdown for a PR or a lawyer.</li>
+    </ol>
+    <p class="fine">
+      LicenseGuard is a fast first-pass sanity check, not legal advice. A plain
+      <code>package.json</code> does not list dependency licenses, so for the most accurate result
+      paste a <code>package-lock.json</code>.
+    </p>
+  </section>
+
+  <section class="wrap section" id="tiers" aria-labelledby="tiers-h">
+    <h2 id="tiers-h">Risk tiers</h2>
+    <div id="legend" class="legend"></div>
+  </section>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <p>
+        LicenseGuard runs 100% client-side. No tracking, no uploads, no account.
+        <a href="https://github.com/Dukotah/licenseguard">View source on GitHub</a> · MIT licensed.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
