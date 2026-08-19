@@ -11,13 +11,40 @@ function run(text, hint) {
   return { parsed, results, summary: summarize(results) };
 }
 
-test('end-to-end: clean npm example is clear', () => {
+test('end-to-end: clean npm package.json resolves via the npm cache and is clear', () => {
   const ex = EXAMPLES['npm-clean'];
   const { results, summary } = run(ex.text, ex.format);
   assert.ok(results.length >= 6);
-  // react/express/etc have no declared license in a plain package.json → unresolved.
-  // So "clean" here just means it parses and classifies without crashing.
-  assert.ok(['clear', 'caution', 'blocked'].includes(summary.verdict));
+  // A plain package.json carries no license fields, so we resolve each npm
+  // package name against the bundled npm license cache. This example is
+  // "all permissive" — the verdict MUST be clear.
+  assert.equal(summary.verdict, 'clear');
+  const byName = Object.fromEntries(results.map((r) => [r.name, r]));
+  assert.equal(byName['react'].tier, 'permissive');
+  assert.equal(byName['react'].resolvedFrom, 'npm-cache');
+  assert.equal(byName['react'].license, 'MIT');
+  assert.equal(byName['typescript'].license, 'Apache-2.0');
+  // Every package should have been resolved (none left as bare unlicensed).
+  assert.ok(results.every((r) => r.tier === 'permissive'));
+});
+
+test('end-to-end: a plain package.json with a GPL npm dep is flagged blocked', () => {
+  const text = JSON.stringify({
+    name: 'app',
+    dependencies: { react: '^18.0.0', ghostscript4js: '^3.2.0' },
+  });
+  const { results, summary } = run(text, 'package-json');
+  assert.equal(summary.verdict, 'blocked');
+  const byName = Object.fromEntries(results.map((r) => [r.name, r]));
+  assert.equal(byName['ghostscript4js'].tier, 'strong-copyleft');
+  assert.equal(byName['react'].tier, 'permissive');
+});
+
+test('end-to-end: an unknown npm package name stays unresolved (not falsely safe)', () => {
+  const text = JSON.stringify({ dependencies: { 'my-private-unlisted-pkg-xyz': '1.0.0' } });
+  const { results } = run(text, 'package-json');
+  assert.equal(results[0].resolvedFrom, 'unresolved');
+  assert.equal(results[0].tier, 'unlicensed');
 });
 
 test('end-to-end: risky npm lock flags GPL and AGPL', () => {

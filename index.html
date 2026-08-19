@@ -98,9 +98,11 @@
     <ol class="steps">
       <li><strong>Parse.</strong> Your manifest is read entirely in the browser. Package names,
         versions, and any inline license fields are extracted — nothing is sent to a server.</li>
-      <li><strong>Resolve.</strong> For a <code>package-lock.json</code> we use the license baked into
-        the lockfile. For pip packages we look them up against a bundled offline cache of PyPI license
-        metadata for the most common libraries.</li>
+      <li><strong>Resolve.</strong> For a <code>package-lock.json</code> we use the exact license baked
+        into the lockfile. For a plain <code>package.json</code> (which carries no license fields) we
+        resolve each npm package name against a bundled offline cache of registry license metadata, and
+        pip packages are looked up the same way against a bundled PyPI cache. Packages not in the cache
+        are flagged as unresolved rather than assumed safe.</li>
       <li><strong>Classify.</strong> Each license is matched against a database seeded from the
         <a href="https://spdx.org/licenses/">SPDX License List</a> and sorted into a risk tier. SPDX
         expressions like <code>MIT OR GPL-2.0</code> pick the safest option; <code>MIT AND
@@ -110,8 +112,9 @@
     </ol>
     <p class="fine">
       LicenseGuard is a fast first-pass sanity check, not legal advice. A plain
-      <code>package.json</code> does not list dependency licenses, so for the most accurate result
-      paste a <code>package-lock.json</code>.
+      <code>package.json</code> is resolved from a bundled cache of common packages; for the most
+      accurate and complete result (including packages outside the cache) paste a
+      <code>package-lock.json</code>, which carries every dependency's exact license.
     </p>
   </section>
 

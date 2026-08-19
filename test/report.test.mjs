@@ -40,6 +40,25 @@ test('csvEscape: null/undefined become empty', () => {
   assert.equal(csvEscape(undefined), '');
 });
 
+test('csvEscape: neutralizes spreadsheet formula injection', () => {
+  // Leading =, +, -, @ get an apostrophe prefix so spreadsheets treat them as text.
+  assert.equal(csvEscape('=1+1'), "'=1+1");
+  assert.equal(csvEscape('+cmd'), "'+cmd");
+  assert.equal(csvEscape('-2+3'), "'-2+3");
+  assert.equal(csvEscape('@SUM(A1)'), "'@SUM(A1)");
+  // Formula content that ALSO needs quoting stays quoted.
+  assert.equal(csvEscape('=HYPERLINK("x","y")'), '"\'=HYPERLINK(""x"",""y"")"');
+});
+
+test('toCSV: a malicious license string cannot inject a formula', () => {
+  const rows = classifyAll([
+    { name: 'x', version: '1', ecosystem: 'npm', group: 'dependencies', declaredLicense: '=cmd|calc' },
+  ]);
+  const csv = toCSV(rows);
+  // The license cell must not begin a formula token unescaped.
+  assert.ok(!/,=cmd/.test(csv));
+});
+
 test('toCSV: has header row', () => {
   const csv = toCSV(sample());
   const first = csv.split('\n')[0];

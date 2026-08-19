@@ -9,6 +9,7 @@
 
 import { LICENSES, TIERS, TIER_ORDER } from '../data/licenses.js';
 import { PYPI_LICENSES } from '../data/pypi.js';
+import { lookupNpmLicense } from '../data/npm.js';
 
 // Worse = higher risk. Lower rank number = better (safer).
 const TIER_RANK = {
@@ -217,6 +218,12 @@ export function resolveLicense(entry) {
     if (hit) {
       licenseStr = hit;
       resolvedFrom = 'pypi-cache';
+    }
+  } else if (entry.ecosystem === 'npm') {
+    const hit = lookupNpmLicense(entry.name);
+    if (hit) {
+      licenseStr = hit;
+      resolvedFrom = 'npm-cache';
     }
   }
 

@@ -25,11 +25,11 @@ Every existing license checker (`license-checker`, `legally`, `google/js-green-l
 ## How it works
 
 1. **Parse** — your manifest is read entirely in the browser; package names, versions, and any inline license fields are extracted.
-2. **Resolve** — a `package-lock.json` carries the real license per package, so we use it directly; pip packages are resolved against the bundled PyPI cache.
+2. **Resolve** — a `package-lock.json` carries the real license per package, so we use it directly; a plain `package.json` and pip `requirements.txt` carry no license fields, so each package name is resolved against a bundled offline license cache (npm registry + PyPI). Packages not in the cache are flagged as unresolved, never assumed safe.
 3. **Classify** — each license string (including SPDX expressions) is matched against the license database and bucketed into a risk tier.
 4. **Report** — you get a verdict banner (Clear / Review needed / High risk) plus a per-tier breakdown and export buttons.
 
-> LicenseGuard is a fast first-pass sanity check, not legal advice. A plain `package.json` does not list dependency licenses, so paste a `package-lock.json` for the most accurate result.
+> LicenseGuard is a fast first-pass sanity check, not legal advice. A plain `package.json` is resolved from a bundled cache of common packages; paste a `package-lock.json` for the most accurate and complete result (it carries every dependency's exact license, including packages outside the cache).
 
 ## Project layout
 

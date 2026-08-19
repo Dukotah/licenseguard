@@ -52,6 +52,7 @@ export const LICENSES = {
   'Beerware': { name: 'Beerware License', tier: 'permissive' },
   'CC-BY-4.0': { name: 'Creative Commons Attribution 4.0', tier: 'permissive' },
   'CC-BY-3.0': { name: 'Creative Commons Attribution 3.0', tier: 'permissive' },
+  'OFL-1.1': { name: 'SIL Open Font License 1.1', tier: 'permissive' },
 
   // ── Weak copyleft (file/library-level) ─────────────────────────────────────
   'LGPL-2.0-only': { name: 'GNU Library General Public License v2 only', tier: 'weak-copyleft' },

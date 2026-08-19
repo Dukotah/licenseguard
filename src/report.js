@@ -5,9 +5,18 @@ import { TIERS, TIER_ORDER } from '../data/licenses.js';
 
 const CSV_HEADERS = ['name', 'version', 'ecosystem', 'group', 'license', 'tier', 'risk', 'resolvedFrom'];
 
-/** Escape one CSV field per RFC 4180 (quote if it contains , " or newline). */
+/**
+ * Escape one CSV field per RFC 4180 (quote if it contains , " or newline),
+ * and neutralize spreadsheet formula injection. Fields that a spreadsheet would
+ * evaluate as a formula (leading =, +, -, @, or a leading tab/CR) get a leading
+ * apostrophe so Excel/Sheets/LibreOffice treat them as literal text. License
+ * strings and versions come from untrusted manifests, so this matters.
+ */
 export function csvEscape(value) {
-  const s = value == null ? '' : String(value);
+  let s = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = "'" + s;
+  }
   if (/[",\n\r]/.test(s)) {
     return '"' + s.replace(/"/g, '""') + '"';
   }
