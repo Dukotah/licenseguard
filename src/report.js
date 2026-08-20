@@ -1,7 +1,12 @@
 // report.js — pure output formatting. No DOM.
 // Turns classified results into CSV, Markdown, and a compact JSON report.
 
-import { TIERS, TIER_ORDER, DATA_AS_OF } from '../data/licenses.js';
+import { TIERS, TIER_ORDER, DATA_AS_OF, LICENSES } from '../data/licenses.js';
+
+/** True only for ids that are actual SPDX license keys we recognize. */
+function isKnownSpdxId(id) {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(LICENSES, id);
+}
 
 const CSV_HEADERS = ['name', 'version', 'ecosystem', 'group', 'license', 'tier', 'risk', 'resolvedFrom', 'relation'];
 
@@ -137,10 +142,13 @@ function spdxIdFragment(s) {
  */
 function spdxLicense(r) {
   if (!r.license) return 'NOASSERTION';
-  const ids = r.classification?.ids || [];
-  const known = ids.length > 0 && r.tier !== 'unknown' && r.tier !== 'unlicensed';
   if (r.tier === 'unknown' || r.tier === 'unlicensed') return 'NOASSERTION';
-  return known ? r.license : 'NOASSERTION';
+  const ids = r.classification?.ids || [];
+  // Only emit the license expression verbatim when EVERY operand is a known
+  // SPDX id; a compound expression with an unrecognized operand (e.g.
+  // "MIT OR Frobnicate") is not a valid SPDX expression, so fall back.
+  const allKnown = ids.length > 0 && ids.every(isKnownSpdxId);
+  return allKnown ? r.license : 'NOASSERTION';
 }
 
 /**
@@ -215,10 +223,14 @@ export function toCycloneDX(results, summary) {
         ],
       };
       const ids = r.classification?.ids || [];
-      if (r.tier !== 'unknown' && r.tier !== 'unlicensed' && ids.length) {
-        comp.licenses = ids.map((id) => ({ license: { id: String(id) } }));
+      const knownIds = ids.filter(isKnownSpdxId);
+      if (r.tier !== 'unknown' && r.tier !== 'unlicensed' && knownIds.length === ids.length && knownIds.length) {
+        // Every operand is a valid SPDX id → emit as {license:{id}} (schema-valid).
+        comp.licenses = knownIds.map((id) => ({ license: { id: String(id) } }));
       } else if (r.license) {
-        comp.licenses = [{ license: { name: r.license } }];
+        // Unrecognized or partially-recognized expression → emit as a free-text
+        // name, which CycloneDX permits for non-SPDX license strings.
+        comp.licenses = [{ license: { name: String(r.license) } }];
       }
       return comp;
     }),

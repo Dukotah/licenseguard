@@ -93,3 +93,38 @@ test('toJSONReport: carries dataAsOf and relation', () => {
   assert.match(rep.dataAsOf, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(rep.dependencies[0].relation, 'direct');
 });
+
+// ── Regression: SBOM must not emit invalid SPDX ids for compound expressions
+// whose operands aren't all recognized (QA hardening). ─────────────────────────
+test('toCycloneDX: compound expr with an unknown operand emits free-text name, not a junk id', () => {
+  const rows = classifyAll([
+    { name: 'weird', declaredLicense: 'MIT OR Frobnicate-9000', version: '1.0.0', ecosystem: 'npm', group: 'dependencies' },
+  ]);
+  // classifier picks the safe MIT tier, so tier is permissive — the bug was that
+  // the raw "Frobnicate-9000" token leaked into a CycloneDX license.id.
+  const cdx = toCycloneDX(rows, summarize(rows));
+  const lic = cdx.components[0].licenses;
+  assert.ok(lic, 'expected licenses to be emitted');
+  for (const l of lic) {
+    assert.equal(l.license.id, undefined, 'must not emit a non-SPDX id as license.id');
+  }
+  assert.equal(lic[0].license.name, 'MIT OR Frobnicate-9000');
+});
+
+test('toCycloneDX: fully-recognized ids still emit as SPDX license.id', () => {
+  const rows = classifyAll([
+    { name: 'dual', declaredLicense: 'MIT OR Apache-2.0', version: '1.0.0', ecosystem: 'npm', group: 'dependencies' },
+  ]);
+  const cdx = toCycloneDX(rows, summarize(rows));
+  const ids = cdx.components[0].licenses.map((l) => l.license.id);
+  assert.deepEqual(ids, ['MIT', 'Apache-2.0']);
+});
+
+test('toSPDX: compound expr with an unknown operand is NOASSERTION, not a junk expression', () => {
+  const rows = classifyAll([
+    { name: 'weird', declaredLicense: 'MIT OR Frobnicate-9000', version: '1.0.0', ecosystem: 'npm', group: 'dependencies' },
+  ]);
+  const doc = toSPDX(rows, summarize(rows));
+  assert.match(doc, /PackageLicenseConcluded: NOASSERTION/);
+  assert.ok(!doc.includes('Frobnicate-9000'), 'raw unknown operand must not leak into SPDX license fields');
+});
