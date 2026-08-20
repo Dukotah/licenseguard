@@ -17,7 +17,7 @@ export const NPM_GROUPS = [
 
 /**
  * Detect which kind of manifest a blob of text is, without throwing.
- * @returns {'package-json'|'package-lock'|'requirements'|'unknown'}
+ * @returns {'package-json'|'package-lock'|'pipfile-lock'|'poetry-lock'|'requirements'|'unknown'}
  */
 export function detectFormat(text) {
   if (typeof text !== 'string') return 'unknown';
@@ -28,6 +28,10 @@ export function detectFormat(text) {
     try {
       const obj = JSON.parse(trimmed);
       if (obj && typeof obj === 'object') {
+        // Pipfile.lock: JSON with _meta + default/develop maps of pinned pip deps.
+        if (obj._meta && (obj.default || obj.develop)) {
+          return 'pipfile-lock';
+        }
         if (obj.lockfileVersion !== undefined || obj.packages || obj.dependencies?.['']) {
           return 'package-lock';
         }
@@ -43,6 +47,10 @@ export function detectFormat(text) {
     } catch {
       return 'unknown';
     }
+  }
+  // poetry.lock is TOML with repeated [[package]] tables.
+  if (/^\s*\[\[package\]\]/m.test(trimmed)) {
+    return 'poetry-lock';
   }
   // Non-JSON text: assume a pip-style requirements list.
   return 'requirements';
@@ -166,6 +174,94 @@ function extractReqVersion(rest) {
 }
 
 /**
+ * Parse a Pipfile.lock (JSON) into pip dependency entries. Pipfile.lock pins
+ * exact versions under `default` (runtime) and `develop` (dev) maps; each value
+ * is an object with a `version` like "==1.2.3". It does NOT carry licenses, so
+ * these route through the PyPI cache / live resolver like requirements.txt.
+ */
+export function parsePipfileLock(text) {
+  const obj = JSON.parse(text);
+  const out = [];
+  const seen = new Set();
+  const sections = [
+    ['default', 'dependencies'],
+    ['develop', 'devDependencies'],
+  ];
+  for (const [section, group] of sections) {
+    const deps = obj?.[section];
+    if (!deps || typeof deps !== 'object') continue;
+    for (const [name, info] of Object.entries(deps)) {
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let version = '';
+      if (info && typeof info === 'object' && typeof info.version === 'string') {
+        version = info.version.trim();
+      }
+      out.push({ name, version, group, ecosystem: 'pip' });
+    }
+  }
+  return out;
+}
+
+/**
+ * Parse a poetry.lock (TOML) into pip dependency entries. Poetry lockfiles are
+ * a sequence of `[[package]]` tables, each with `name`, `version`, and an
+ * optional `category = "dev"`. We do a tiny line-based TOML scan (no dependency)
+ * that reads only the fields we need. Licenses are not stored, so entries route
+ * through the PyPI cache / live resolver.
+ */
+export function parsePoetryLock(text) {
+  const out = [];
+  const seen = new Set();
+  const lines = String(text).split(/\r?\n/);
+  let cur = null;
+
+  const flush = () => {
+    if (cur && cur.name) {
+      const key = cur.name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({
+          name: cur.name,
+          version: cur.version || '',
+          group: cur.dev ? 'devDependencies' : 'dependencies',
+          ecosystem: 'pip',
+        });
+      }
+    }
+    cur = null;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line === '[[package]]') {
+      flush();
+      cur = { name: '', version: '', dev: false };
+      continue;
+    }
+    if (!cur) continue;
+    // A new non-package table (e.g. [package.dependencies]) ends the scalar block.
+    if (line.startsWith('[') && line !== '[[package]]') {
+      // keep cur but stop reading scalars until the next [[package]]
+      // (nested tables like [package.source] don't carry name/version/category)
+      cur._nested = true;
+      continue;
+    }
+    if (cur._nested) continue;
+    const kv = /^([A-Za-z0-9_-]+)\s*=\s*(.+)$/.exec(line);
+    if (!kv) continue;
+    const k = kv[1];
+    let v = kv[2].trim().replace(/^["']|["']$/g, '');
+    if (k === 'name') cur.name = v;
+    else if (k === 'version') cur.version = v;
+    else if (k === 'category') cur.dev = v === 'dev';
+  }
+  flush();
+  return out;
+}
+
+/**
  * Top-level dispatcher: detect the format and parse accordingly.
  * Returns { format, entries, error }. Never throws.
  */
@@ -175,6 +271,8 @@ export function parseManifest(text, formatHint) {
     let entries = [];
     if (format === 'package-json') entries = parsePackageJson(text);
     else if (format === 'package-lock') entries = parsePackageLock(text);
+    else if (format === 'pipfile-lock') entries = parsePipfileLock(text);
+    else if (format === 'poetry-lock') entries = parsePoetryLock(text);
     else if (format === 'requirements') entries = parseRequirements(text);
     else return { format, entries: [], error: 'Unrecognized format. Paste a package.json or requirements.txt.' };
     return { format, entries, error: null };

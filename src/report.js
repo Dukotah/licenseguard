@@ -1,9 +1,9 @@
 // report.js — pure output formatting. No DOM.
 // Turns classified results into CSV, Markdown, and a compact JSON report.
 
-import { TIERS, TIER_ORDER } from '../data/licenses.js';
+import { TIERS, TIER_ORDER, DATA_AS_OF } from '../data/licenses.js';
 
-const CSV_HEADERS = ['name', 'version', 'ecosystem', 'group', 'license', 'tier', 'risk', 'resolvedFrom'];
+const CSV_HEADERS = ['name', 'version', 'ecosystem', 'group', 'license', 'tier', 'risk', 'resolvedFrom', 'relation'];
 
 /**
  * Escape one CSV field per RFC 4180 (quote if it contains , " or newline),
@@ -38,6 +38,7 @@ export function toCSV(results) {
         r.tier,
         meta.label,
         r.resolvedFrom || '',
+        relationOf(r),
       ]
         .map(csvEscape)
         .join(','),
@@ -46,14 +47,23 @@ export function toCSV(results) {
   return rows.join('\n') + '\n';
 }
 
+/** 'direct' | 'transitive' | '' — relation of a package to the project. */
+function relationOf(r) {
+  if (r.direct === true) return 'direct';
+  if (r.direct === false) return 'transitive';
+  return '';
+}
+
 /** Build a compact JSON report object (safe to JSON.stringify). */
 export function toJSONReport(results, summary) {
   return {
     generatedBy: 'LicenseGuard',
     generatedAt: new Date().toISOString(),
+    dataAsOf: DATA_AS_OF,
     total: results.length,
     verdict: summary?.verdict,
     counts: summary?.counts,
+    policy: summary?.policy,
     dependencies: results.map((r) => ({
       name: r.name,
       version: r.version || '',
@@ -62,6 +72,8 @@ export function toJSONReport(results, summary) {
       license: r.license || null,
       tier: r.tier,
       resolvedFrom: r.resolvedFrom,
+      relation: relationOf(r) || undefined,
+      policy: r.policy && r.policy !== 'default' ? r.policy : undefined,
     })),
   };
 }
@@ -107,6 +119,146 @@ export function groupByTier(results) {
     if (items.length) groups.push({ tier, meta: TIERS[tier], items });
   }
   return groups;
+}
+
+// ── SBOM export: SPDX 2.3 (tag-value) and CycloneDX 1.5 (JSON) ───────────────
+
+/** Sanitize a string into an SPDX identifier fragment (letters/digits/.-). */
+function spdxIdFragment(s) {
+  return String(s || '')
+    .replace(/[^A-Za-z0-9.\-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'unknown';
+}
+
+/**
+ * Best-effort SPDX license expression for a single result. A recognized SPDX id
+ * or expression is emitted verbatim; anything unresolved/unknown becomes
+ * NOASSERTION so the SBOM stays valid.
+ */
+function spdxLicense(r) {
+  if (!r.license) return 'NOASSERTION';
+  const ids = r.classification?.ids || [];
+  const known = ids.length > 0 && r.tier !== 'unknown' && r.tier !== 'unlicensed';
+  if (r.tier === 'unknown' || r.tier === 'unlicensed') return 'NOASSERTION';
+  return known ? r.license : 'NOASSERTION';
+}
+
+/**
+ * Build an SPDX 2.3 tag-value SBOM document (a widely accepted, auditor-ready
+ * format). Pure string assembly from the already-classified results.
+ */
+export function toSPDX(results, summary, opts = {}) {
+  const name = opts.documentName || 'LicenseGuard-SBOM';
+  const created = new Date().toISOString();
+  const ns = 'https://dukotah.github.io/licenseguard/spdxdocs/' + spdxIdFragment(name) + '-' + Date.now();
+  const lines = [];
+  lines.push('SPDXVersion: SPDX-2.3');
+  lines.push('DataLicense: CC0-1.0');
+  lines.push('SPDXID: SPDXRef-DOCUMENT');
+  lines.push('DocumentName: ' + name);
+  lines.push('DocumentNamespace: ' + ns);
+  lines.push('Creator: Tool: LicenseGuard');
+  lines.push('Created: ' + created);
+  lines.push('# Bundled license data as of: ' + DATA_AS_OF);
+  lines.push('');
+  for (const r of results) {
+    const spdxId = 'SPDXRef-Package-' + spdxIdFragment(r.ecosystem + '-' + r.name + '-' + (r.version || 'na'));
+    lines.push('PackageName: ' + r.name);
+    lines.push('SPDXID: ' + spdxId);
+    lines.push('PackageVersion: ' + (r.version || 'NOASSERTION'));
+    lines.push('PackageDownloadLocation: NOASSERTION');
+    lines.push('FilesAnalyzed: false');
+    lines.push('PackageLicenseConcluded: ' + spdxLicense(r));
+    lines.push('PackageLicenseDeclared: ' + spdxLicense(r));
+    lines.push('PackageComment: tier=' + r.tier + '; resolvedFrom=' + (r.resolvedFrom || 'unknown'));
+    lines.push('Relationship: SPDXRef-DOCUMENT DESCRIBES ' + spdxId);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+/** PURL (package URL) for a result, per the spec npm/pypi types. */
+function purl(r) {
+  const type = r.ecosystem === 'pip' ? 'pypi' : 'npm';
+  let name = r.name;
+  // npm scoped names: @scope/name → namespace/name in a purl.
+  const base = 'pkg:' + type + '/' + name.replace(/^@/, '%40');
+  return r.version ? base + '@' + encodeURIComponent(r.version) : base;
+}
+
+/**
+ * Build a CycloneDX 1.5 SBOM as a JSON object (the format Snyk/FOSSA and most
+ * SCA pipelines ingest). Returns an object; caller JSON.stringifies it.
+ */
+export function toCycloneDX(results, summary) {
+  return {
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    version: 1,
+    metadata: {
+      timestamp: new Date().toISOString(),
+      tools: [{ vendor: 'Dukotah', name: 'LicenseGuard', version: '2.0.0' }],
+      properties: [
+        { name: 'licenseguard:dataAsOf', value: DATA_AS_OF },
+        { name: 'licenseguard:verdict', value: summary?.verdict || 'unknown' },
+      ],
+    },
+    components: results.map((r) => {
+      const comp = {
+        type: 'library',
+        name: r.name,
+        version: r.version || '',
+        purl: purl(r),
+        properties: [
+          { name: 'licenseguard:tier', value: r.tier },
+          { name: 'licenseguard:resolvedFrom', value: r.resolvedFrom || 'unknown' },
+        ],
+      };
+      const ids = r.classification?.ids || [];
+      if (r.tier !== 'unknown' && r.tier !== 'unlicensed' && ids.length) {
+        comp.licenses = ids.map((id) => ({ license: { id: String(id) } }));
+      } else if (r.license) {
+        comp.licenses = [{ license: { name: r.license } }];
+      }
+      return comp;
+    }),
+  };
+}
+
+/**
+ * Generate an attribution / NOTICE text bundle: for each distinct license, the
+ * list of packages that use it. This is the artifact a lawyer or a distribution
+ * NOTICE file needs, assembled from data already in hand.
+ */
+export function toNotice(results) {
+  const byLicense = new Map();
+  for (const r of results) {
+    const key = r.license || '(no license declared)';
+    if (!byLicense.has(key)) byLicense.set(key, []);
+    byLicense.get(key).push(r);
+  }
+  const lines = [];
+  lines.push('THIRD-PARTY SOFTWARE NOTICES AND ATTRIBUTIONS');
+  lines.push('Generated by LicenseGuard on ' + new Date().toISOString());
+  lines.push('');
+  lines.push(
+    'This product includes the following third-party software. Retain the license',
+  );
+  lines.push('and copyright notices below as required by their respective licenses.');
+  lines.push('');
+  const keys = [...byLicense.keys()].sort((a, b) => a.localeCompare(b));
+  for (const key of keys) {
+    const items = byLicense.get(key).slice().sort((a, b) => a.name.localeCompare(b.name));
+    lines.push('='.repeat(72));
+    lines.push('License: ' + key);
+    lines.push('-'.repeat(72));
+    for (const r of items) {
+      lines.push('  - ' + r.name + (r.version ? ' @ ' + r.version : ''));
+    }
+    lines.push('');
+  }
+  lines.push('Generated by LicenseGuard — https://dukotah.github.io/licenseguard/');
+  return lines.join('\n');
 }
 
 /** A short one-line human verdict headline for the UI banner. */

@@ -18,10 +18,10 @@
         </div>
       </div>
       <p class="tagline">
-        Paste your <code>package.json</code> or <code>requirements.txt</code> and instantly see every
-        dependency's license with commercial-use risk flags. GPL / AGPL landmines get flagged loudly.
-        No <code>npm install</code>, no CLI, no account — everything runs in your browser and nothing
-        is uploaded.
+        Paste your <code>package.json</code> or <code>requirements.txt</code> and instantly classify your
+        famous dependencies' licenses — offline, in your browser. Then hit <strong>Resolve online</strong>
+        to cover <em>every</em> dependency and walk the full transitive tree. GPL / AGPL landmines get
+        flagged loudly. No <code>npm install</code>, no CLI, no account.
       </p>
       <nav class="header-links" aria-label="Page sections">
         <a href="#tool">Scan</a>
@@ -37,8 +37,10 @@
       <div class="step-label"><span class="step-num">1</span> Paste your manifest</div>
       <h2 id="s1">What are you shipping?</h2>
       <p class="hint">
-        Drop in a <code>package.json</code>, a <code>package-lock.json</code> (best — it carries the
-        real licenses), or a pip <code>requirements.txt</code>. Format is auto-detected.
+        Drop in a <code>package.json</code>, a <code>package-lock.json</code>, a pip
+        <code>requirements.txt</code>, or a <code>poetry.lock</code> / <code>Pipfile.lock</code>. Format
+        is auto-detected. Cached answers are instant and offline; <strong>Resolve online</strong> covers
+        the rest.
       </p>
 
       <div class="examples-row">
@@ -64,12 +66,50 @@
             <option value="package-json">package.json</option>
             <option value="package-lock">package-lock.json</option>
             <option value="requirements">requirements.txt</option>
+            <option value="poetry-lock">poetry.lock</option>
+            <option value="pipfile-lock">Pipfile.lock</option>
           </select>
+        </label>
+        <button type="button" id="resolve-online" class="btn" hidden>Resolve online</button>
+        <label for="walk-tree" class="ctrl ctrl-check">
+          <input type="checkbox" id="walk-tree" checked />
+          <span>Walk transitive tree</span>
         </label>
         <button type="button" id="clear" class="btn ghost">Clear</button>
       </div>
 
       <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p id="online-note" class="fine online-note" hidden>
+        <strong>Resolve online</strong> sends each unresolved package name to the public
+        <a href="https://registry.npmjs.org">npm</a> / <a href="https://pypi.org">PyPI</a> registries to
+        read its license. Package names leave your browser; your manifest contents never do. Cached
+        packages stay fully offline.
+      </p>
+
+      <details class="policy">
+        <summary>Policy — encode your company's license rules (optional)</summary>
+        <p class="fine">
+          Pick a preset, or list licenses/tiers to allow or deny (comma-separated ids like
+          <code>GPL-3.0-only</code> or tiers like <code>strong-copyleft</code>). Denied packages force a
+          High-risk verdict; allowed ones are cleared (e.g. "we self-host, AGPL is fine").
+        </p>
+        <div class="policy-presets">
+          <button type="button" class="chip" data-preset="none">No policy</button>
+          <button type="button" class="chip" data-preset="ban-copyleft">Ban all copyleft</button>
+          <button type="button" class="chip" data-preset="selfhost">Self-host (AGPL OK)</button>
+          <button type="button" class="chip" data-preset="ban-gpl">Ban GPL only</button>
+        </div>
+        <div class="policy-fields">
+          <label class="ctrl">
+            <span>Allow</span>
+            <input type="text" id="policy-allow" class="policy-input" placeholder="e.g. network-copyleft, MPL-2.0" />
+          </label>
+          <label class="ctrl">
+            <span>Deny</span>
+            <input type="text" id="policy-deny" class="policy-input" placeholder="e.g. strong-copyleft, AGPL-3.0-only" />
+          </label>
+        </div>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="s2">
@@ -82,9 +122,12 @@
       </div>
 
       <div id="export-bar" class="export-bar" hidden>
-        <button type="button" id="export-csv" class="btn">Download CSV</button>
-        <button type="button" id="export-json" class="btn">Download JSON</button>
-        <button type="button" id="export-md" class="btn">Download Markdown</button>
+        <button type="button" id="export-csv" class="btn">CSV</button>
+        <button type="button" id="export-json" class="btn">JSON</button>
+        <button type="button" id="export-md" class="btn">Markdown</button>
+        <button type="button" id="export-spdx" class="btn">SBOM (SPDX)</button>
+        <button type="button" id="export-cdx" class="btn">SBOM (CycloneDX)</button>
+        <button type="button" id="export-notice" class="btn">NOTICE / attribution</button>
         <button type="button" id="copy-md" class="btn ghost">Copy Markdown</button>
       </div>
 
@@ -98,11 +141,13 @@
     <ol class="steps">
       <li><strong>Parse.</strong> Your manifest is read entirely in the browser. Package names,
         versions, and any inline license fields are extracted — nothing is sent to a server.</li>
-      <li><strong>Resolve.</strong> For a <code>package-lock.json</code> we use the exact license baked
-        into the lockfile. For a plain <code>package.json</code> (which carries no license fields) we
-        resolve each npm package name against a bundled offline cache of registry license metadata, and
-        pip packages are looked up the same way against a bundled PyPI cache. Packages not in the cache
-        are flagged as unresolved rather than assumed safe.</li>
+      <li><strong>Resolve.</strong> A <code>package-lock.json</code> / <code>poetry.lock</code> /
+        <code>Pipfile.lock</code> pins the exact package set; a plain <code>package.json</code> or
+        <code>requirements.txt</code> does not carry license fields, so each name is first matched against
+        a bundled offline cache of common npm/PyPI packages. Anything not cached is flagged
+        <em>unresolved</em> — never assumed safe. Click <strong>Resolve online</strong> to look the rest
+        up live from the public npm/PyPI registries and, for a <code>package.json</code>, walk the full
+        transitive tree (where copyleft usually hides).</li>
       <li><strong>Classify.</strong> Each license is matched against a database seeded from the
         <a href="https://spdx.org/licenses/">SPDX License List</a> and sorted into a risk tier. SPDX
         expressions like <code>MIT OR GPL-2.0</code> pick the safest option; <code>MIT AND
@@ -121,6 +166,7 @@
   <section class="wrap section" id="tiers" aria-labelledby="tiers-h">
     <h2 id="tiers-h">Risk tiers</h2>
     <div id="legend" class="legend"></div>
+    <p class="fine" id="data-asof"></p>
   </section>
 
   <footer class="site-foot">

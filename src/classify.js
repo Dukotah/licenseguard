@@ -7,7 +7,7 @@
 //      like "MIT OR Apache-2.0" or "(GPL-2.0 WITH Classpath-exception)") to a
 //      risk tier, choosing the WORST tier for AND and the BEST tier for OR.
 
-import { LICENSES, TIERS, TIER_ORDER } from '../data/licenses.js';
+import { LICENSES, TIERS, TIER_ORDER, TIER_DETAIL, isWatchlisted } from '../data/licenses.js';
 import { PYPI_LICENSES } from '../data/pypi.js';
 import { lookupNpmLicense } from '../data/npm.js';
 
@@ -228,41 +228,118 @@ export function resolveLicense(entry) {
   }
 
   const classification = classifyLicense(licenseStr);
+  const finalResolvedFrom = licenseStr ? resolvedFrom : 'unresolved';
+  // A cached hit for a known-volatile package: nudge the user to verify live.
+  const staleRisk =
+    isWatchlisted(entry.name) &&
+    (finalResolvedFrom === 'npm-cache' || finalResolvedFrom === 'pypi-cache');
   return {
     ...entry,
     license: classification.expression || licenseStr,
-    resolvedFrom: licenseStr ? resolvedFrom : 'unresolved',
+    resolvedFrom: finalResolvedFrom,
     tier: classification.tier,
     tierMeta: TIERS[classification.tier],
+    detail: TIER_DETAIL[classification.tier] || null,
+    staleRisk,
     classification,
   };
 }
 
-/** Resolve + classify a whole list of entries. */
-export function classifyAll(entries) {
-  return entries.map(resolveLicense);
+// ── Policy engine (FOSSA/Snyk-style allow / flag / deny) ─────────────────────
+// A policy is { allow:Set<tier|id>, deny:Set<tier|id> }. deny wins over allow.
+// Matching is by risk TIER or by exact/canonical license id (case-insensitive).
+
+/** Build a normalized policy object from loose input (arrays or sets of strings). */
+export function makePolicy({ allow = [], deny = [] } = {}) {
+  const norm = (list) => {
+    const s = new Set();
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'string') continue;
+      const t = raw.trim();
+      if (!t) continue;
+      s.add(t.toLowerCase());
+    }
+    return s;
+  };
+  return { allow: norm(allow), deny: norm(deny) };
+}
+
+/** Does a policy set match this result (by tier or by any of its license ids)? */
+function policyHit(set, result) {
+  if (!set || set.size === 0) return false;
+  if (set.has(result.tier)) return true;
+  const ids = result.classification?.ids || [];
+  for (const id of ids) {
+    if (id && set.has(String(id).toLowerCase())) return true;
+  }
+  if (result.license && set.has(String(result.license).toLowerCase())) return true;
+  return false;
+}
+
+/**
+ * Apply a policy to a classified result. Returns the result augmented with a
+ * `policy` field: 'denied' | 'allowed' | 'default'. Deny takes precedence.
+ * Does not mutate the input.
+ */
+export function applyPolicy(result, policy) {
+  if (!policy) return { ...result, policy: 'default' };
+  if (policyHit(policy.deny, result)) return { ...result, policy: 'denied' };
+  if (policyHit(policy.allow, result)) return { ...result, policy: 'allowed' };
+  return { ...result, policy: 'default' };
+}
+
+/**
+ * Resolve + classify a whole list of entries. If a policy is supplied, each
+ * result is also annotated with its policy decision (allowed/denied/default).
+ */
+export function classifyAll(entries, policy) {
+  const out = entries.map(resolveLicense);
+  return policy ? out.map((r) => applyPolicy(r, policy)) : out;
 }
 
 /**
  * Summarize classified results into per-tier counts and an overall risk verdict.
+ * When results carry policy decisions, the verdict honors them: an explicitly
+ * DENIED license forces 'blocked'; an explicitly ALLOWED license is not counted
+ * as a blocker or caution (e.g. "we self-host, AGPL is fine").
  */
 export function summarize(results) {
   const counts = {};
   for (const key of Object.keys(TIERS)) counts[key] = 0;
   for (const r of results) counts[r.tier] = (counts[r.tier] || 0) + 1;
 
-  const hasBlocking =
-    counts['strong-copyleft'] > 0 ||
-    counts['network-copyleft'] > 0 ||
-    counts['proprietary'] > 0;
-  const hasCaution = counts['weak-copyleft'] > 0 || counts['unknown'] > 0 || counts['unlicensed'] > 0;
+  const hasPolicy = results.some((r) => r.policy && r.policy !== 'default');
+  let denied = 0;
+  let allowed = 0;
+
+  const isDefaultBlocking = (t) =>
+    t === 'strong-copyleft' || t === 'network-copyleft' || t === 'proprietary';
+  const isDefaultCaution = (t) => t === 'weak-copyleft' || t === 'unknown' || t === 'unlicensed';
+
+  let hasBlocking = false;
+  let hasCaution = false;
+  for (const r of results) {
+    if (r.policy === 'denied') {
+      denied++;
+      hasBlocking = true;
+      continue;
+    }
+    if (r.policy === 'allowed') {
+      allowed++;
+      continue; // explicitly cleared by policy
+    }
+    if (isDefaultBlocking(r.tier)) hasBlocking = true;
+    else if (isDefaultCaution(r.tier)) hasCaution = true;
+  }
 
   let verdict;
   if (hasBlocking) verdict = 'blocked';
   else if (hasCaution) verdict = 'caution';
   else verdict = 'clear';
 
-  return { counts, verdict, total: results.length };
+  const summary = { counts, verdict, total: results.length };
+  if (hasPolicy) summary.policy = { denied, allowed };
+  return summary;
 }
 
 /** Sort results riskiest-first for display. */

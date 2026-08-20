@@ -207,6 +207,63 @@ main.wrap { padding-top: 28px; padding-bottom: 20px; display: grid; gap: 20px; }
 .dot.bad { background: var(--red); }
 .dot.unknown { background: var(--grey); }
 
+/* ── Resolve-online + transitive tree ───────────────────────────────────────── */
+.ctrl-check { flex-direction: row; align-items: center; gap: 7px; cursor: pointer; }
+.ctrl-check input { accent-color: var(--accent); }
+.online-note { margin-top: 10px; }
+.online-note a { color: var(--accent); }
+
+.rel-tag {
+  display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--accent); background: rgba(88, 166, 255, 0.12);
+  border: 1px solid rgba(88, 166, 255, 0.3); border-radius: 4px; padding: 0 5px; vertical-align: middle;
+}
+
+.pkg-src { white-space: nowrap; }
+.src-badge {
+  display: inline-block; font-size: 11px; font-family: var(--mono); color: var(--text-dim);
+  background: var(--bg-inset); border: 1px solid var(--border-soft); border-radius: 5px; padding: 1px 6px;
+}
+.src-badge.src-npm-live, .src-badge.src-pypi-live { color: var(--green); border-color: rgba(63,185,80,0.35); }
+.src-badge.src-declared { color: var(--accent); border-color: rgba(88,166,255,0.3); }
+.src-badge.src-unresolved { color: var(--grey); }
+.src-badge.src-live-error { color: var(--red); border-color: rgba(248,81,73,0.35); }
+.verify-live {
+  margin-top: 4px; font-size: 11px; color: var(--amber); background: var(--amber-bg);
+  border: 1px solid rgba(210,153,34,0.35); border-radius: 5px; padding: 1px 6px; cursor: pointer;
+  font-family: var(--sans);
+}
+.verify-live:hover { background: rgba(210,153,34,0.2); }
+
+/* ── Policy panel ────────────────────────────────────────────────────────────── */
+.policy { margin-top: 16px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--bg-inset); }
+.policy > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14px; color: var(--text); }
+.policy > summary:hover { color: var(--accent); }
+.policy > *:not(summary) { margin-left: 14px; margin-right: 14px; }
+.policy .fine { margin-top: 4px; }
+.policy-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 14px; }
+.policy-fields { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 14px 16px; }
+.policy-fields .ctrl { flex: 1 1 240px; }
+.policy-input {
+  width: 100%; font-family: var(--mono); font-size: 12.5px; background: var(--code-bg);
+  color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; margin-top: 4px;
+}
+.policy-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── TLDRLegal-style per-tier detail ─────────────────────────────────────────── */
+.tier-detail {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
+  background: var(--bg-inset); border: 1px solid var(--border-soft); border-radius: 8px;
+  padding: 12px 14px; margin: 0 0 14px;
+}
+.detail-col .detail-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+.detail-col.perm .detail-label { color: var(--green); }
+.detail-col.cond .detail-label { color: var(--amber); }
+.detail-col.limit .detail-label { color: var(--text-faint); }
+.detail-col ul { margin: 0; padding-left: 16px; }
+.detail-col li { font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
+.detail-meta { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-faint); border-top: 1px solid var(--border-soft); padding-top: 8px; font-family: var(--mono); }
+
 /* ── Footer ──────────────────────────────────────────────────────────────────── */
 .site-foot { border-top: 1px solid var(--border); margin-top: 30px; padding: 24px 0 40px; }
 .site-foot p { color: var(--text-faint); font-size: 13px; margin: 0; }

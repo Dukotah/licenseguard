@@ -1,7 +1,7 @@
 {
   "name": "licenseguard",
-  "version": "1.0.0",
-  "description": "Paste your package.json or requirements.txt and instantly see every dependency's license with commercial-use risk flags — GPL/AGPL landmines highlighted. No npm install, no CLI, no account.",
+  "version": "2.0.0",
+  "description": "Paste your package.json or requirements.txt and classify your deps' licenses offline, then Resolve online to cover every dependency and the full transitive tree — GPL/AGPL landmines highlighted, SBOM export, no npm install, no CLI, no account.",
   "type": "module",
   "license": "MIT",
   "author": "Dukotah",
@@ -22,6 +22,11 @@
     "package-json",
     "requirements-txt",
     "commercial-license",
-    "dependency-license"
+    "dependency-license",
+    "sbom",
+    "spdx-sbom",
+    "cyclonedx",
+    "transitive-dependencies",
+    "license-compliance"
   ]
 }

@@ -62,7 +62,7 @@ test('toCSV: a malicious license string cannot inject a formula', () => {
 test('toCSV: has header row', () => {
   const csv = toCSV(sample());
   const first = csv.split('\n')[0];
-  assert.equal(first, 'name,version,ecosystem,group,license,tier,risk,resolvedFrom');
+  assert.equal(first, 'name,version,ecosystem,group,license,tier,risk,resolvedFrom,relation');
 });
 
 test('toCSV: row count matches entries plus header plus trailing newline', () => {

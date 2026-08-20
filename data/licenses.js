@@ -194,3 +194,123 @@ export const TIER_ORDER = [
   'permissive',
   'public-domain',
 ];
+
+// ── Data provenance / staleness ──────────────────────────────────────────────
+// Bump DATA_AS_OF whenever the bundled caches (npm.js / pypi.js / licenses.js)
+// are refreshed. Shown in the UI so users know how fresh the offline answers are.
+export const DATA_AS_OF = '2026-08-19';
+
+// The count of licenses actually carried in this bundled database. Referenced by
+// the UI/README so we never over-claim the SPDX coverage.
+export const LICENSE_COUNT = Object.keys(LICENSES).length;
+
+// Packages that have RELICENSED at least once (often from permissive/open to a
+// source-available or copyleft license on a later version). When one of these
+// resolves from the OFFLINE CACHE, the UI nudges the user to verify live because
+// the cached answer may reflect an older version's license.
+export const RELICENSE_WATCHLIST = new Set([
+  // npm
+  'mapbox-gl',
+  '@mapbox/mapbox-gl-js',
+  'highcharts',
+  'react-map-gl',
+  // pip / cross-ecosystem (name as it appears in each ecosystem, lowercased)
+  'elasticsearch',
+  'elasticsearch-dsl',
+  'redis',
+  'terraform',
+  'consul',
+  'vault',
+  'sentry-sdk',
+  'sentry',
+  '@sentry/node',
+  '@sentry/browser',
+  'cockroachdb',
+  'grafana',
+  'akka',
+]);
+
+/** True if a package name is on the relicense watchlist (case-insensitive). */
+export function isWatchlisted(name) {
+  if (!name || typeof name !== 'string') return false;
+  return RELICENSE_WATCHLIST.has(name) || RELICENSE_WATCHLIST.has(name.toLowerCase());
+}
+
+// ── Per-license permissions / conditions / limitations (TLDRLegal-style) ─────
+// Structured detail answering the natural follow-up questions ("can I modify?",
+// "must I disclose source?", "is there a patent grant?") without leaving the page.
+// Defined per TIER (the practical granularity users act on); classifyLicense
+// surfaces the matching entry so the UI can render it inline.
+export const TIER_DETAIL = {
+  'public-domain': {
+    permissions: ['Commercial use', 'Modification', 'Distribution', 'Private use', 'Sublicense'],
+    conditions: [],
+    limitations: ['No warranty', 'No liability'],
+    patentGrant: 'none',
+    discloseSource: 'no',
+  },
+  permissive: {
+    permissions: ['Commercial use', 'Modification', 'Distribution', 'Private use', 'Patent use (Apache-2.0)'],
+    conditions: ['Include copyright notice', 'Include license text'],
+    limitations: ['No warranty', 'No liability', 'No trademark grant'],
+    patentGrant: 'sometimes',
+    discloseSource: 'no',
+  },
+  'weak-copyleft': {
+    permissions: ['Commercial use', 'Modification', 'Distribution', 'Private use'],
+    conditions: [
+      'Disclose source of the LIBRARY if modified',
+      'Same license for the library files',
+      'Include copyright + license notice',
+      'State changes',
+    ],
+    limitations: ['No warranty', 'No liability'],
+    patentGrant: 'sometimes',
+    discloseSource: 'if you modify the library',
+  },
+  'strong-copyleft': {
+    permissions: ['Commercial use', 'Modification', 'Distribution', 'Private use', 'Patent use (GPL-3.0)'],
+    conditions: [
+      'Disclose source of YOUR whole program',
+      'Same (copyleft) license for the combined work',
+      'Include copyright + license notice',
+      'State changes',
+    ],
+    limitations: ['No warranty', 'No liability'],
+    patentGrant: 'sometimes',
+    discloseSource: 'yes, on distribution',
+  },
+  'network-copyleft': {
+    permissions: ['Commercial use', 'Modification', 'Distribution', 'Private use', 'Patent use'],
+    conditions: [
+      'Disclose source to NETWORK users (not just on distribution)',
+      'Same (AGPL) license for the combined work',
+      'Include copyright + license notice',
+      'State changes',
+    ],
+    limitations: ['No warranty', 'No liability'],
+    patentGrant: 'yes',
+    discloseSource: 'yes, even over a network / SaaS',
+  },
+  proprietary: {
+    permissions: ['Private use', 'Use per the specific terms only'],
+    conditions: ['Read the exact license', 'May require a paid/commercial license', 'Usage restrictions apply'],
+    limitations: ['No warranty', 'No liability', 'May forbid competing SaaS / resale', 'Not OSI-approved'],
+    patentGrant: 'varies',
+    discloseSource: 'varies',
+  },
+  unknown: {
+    permissions: [],
+    conditions: ['Identify the license before relying on it'],
+    limitations: ['Unrecognized — not automatically safe'],
+    patentGrant: 'unknown',
+    discloseSource: 'unknown',
+  },
+  unlicensed: {
+    permissions: [],
+    conditions: ['Obtain explicit permission from the author'],
+    limitations: ['All rights reserved by default — no permission granted'],
+    patentGrant: 'none',
+    discloseSource: 'n/a',
+  },
+};
